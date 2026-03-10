@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import { Brain, Camera, Mic, Server, Cpu, Layers, Sparkles, Database, Code, Globe, Info } from 'lucide-react';
+import { Brain, Camera, Mic, Server, Cpu, Layers, Sparkles, Database, Code, Globe, Info, Lock } from 'lucide-react';
 
 const About = () => {
   const containerRef = useRef(null);
@@ -86,7 +86,7 @@ const About = () => {
       </div>
 
       {/* Models Grid */}
-      <h2 className="stagger-item section-title">Core Intelligence Models</h2>
+      <h2 className="stagger-item section-title">Core Intelligence & Storage</h2>
       <div className="models-grid">
         
         {/* Vision Model */}
@@ -196,6 +196,38 @@ const About = () => {
             </div>
           )}
         </div>
+
+        {/* Database & Auth */}
+        <div 
+            className={`stagger-item model-card database-card ${activeModel === 'database' ? 'expanded-card' : ''}`}
+            onClick={() => toggleModel('database')}
+            style={{ borderColor: activeModel === 'database' ? 'var(--accent)' : 'transparent' }}
+        >
+          <div className="card-header">
+            <Lock className="float-icon" size={40} color="var(--accent)" />
+            <div>
+                <h3>Identity & Storage</h3>
+                <span className="click-to-expand">Click to expand</span>
+            </div>
+          </div>
+          <p>
+            Secure user authentication and persistent history tracking using JSON Web Tokens (JWT) and a NoSQL document store.
+          </p>
+          <ul className="tech-details">
+            <li><Database size={16}/> Engine: Distributed MongoDB</li>
+            <li><Lock size={16}/> Security: bcrypt Hashing</li>
+            <li><Layers size={16}/> Access: JWT Sessions</li>
+          </ul>
+
+          {activeModel === 'database' && (
+            <div className="model-details-database" style={{ height: 'auto', opacity: 1, marginTop: '1.5rem' }}>
+                <div className="why-choose">
+                    <strong>Why we chose this:</strong> MongoDB provides an incredibly flexible BSON document schema, allowing us to easily nest variable-length behavioral advice and metadata (like inference confidence) under a user's ID without strict migrations. Raw bcrypt was chosen to ensure passwords are mathematically secured and salted before ever touching the persistence layer.
+                </div>
+            </div>
+          )}
+        </div>
+
       </div>
 
       {/* Tech Pipeline */}
@@ -232,6 +264,17 @@ const About = () => {
             Icon={Brain} 
             desc="Model Inference"
             reasoning="Tensorflow/Keras was chosen because we exported our trained `.ipynb` architectures directly into `.h5` files, which TensorFlow rapidly loads and runs high-performance tensor linear algebra predictions on with very low latency." 
+        />
+        <div className="pipeline-connector">
+          <div className="animated-line"></div>
+        </div>
+
+        <PipelineStep 
+            id="mongo" 
+            label="MongoDB" 
+            Icon={Database} 
+            desc="Persistence Layer"
+            reasoning="MongoDB natively integrates with the asynchronous Motor engine in FastAPI, allowing our backend to stream high-throughput classification history directly into the NoSQL store without blocking the API." 
         />
 
       </div>
