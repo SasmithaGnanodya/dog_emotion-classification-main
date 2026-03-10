@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+tensorflow-cpu
+pillow
+numpy
+google-generativeai
+librosa
+soundfile
