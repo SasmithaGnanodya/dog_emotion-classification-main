@@ -1,4 +1,5 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
 import tensorflow as tf
 import numpy as np
@@ -10,8 +11,36 @@ import google.generativeai as genai
 import librosa
 import soundfile as sf
 import tempfile
+from datetime import datetime
+from jose import JWTError, jwt
+
+from models import UserCreate, UserInDB, Token, PredictionModel, PredictionResponse
+from database import users_collection, predictions_collection
+from auth import verify_password, get_password_hash, create_access_token, SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
+from bson import ObjectId
 
 app = FastAPI()
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+
+async def get_current_user(token: str = Depends(oauth2_scheme)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username: str = payload.get("sub")
+        if username is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+    
+    user = await users_collection.find_one({"username": username})
+    if user is None:
+        raise credentials_exception
+    return UserInDB(**user)
 
 # Configure CORS
 app.add_middleware(
@@ -95,8 +124,43 @@ async def load_model():
 def read_root():
     return {"message": "Dog Emotion Classification API is running"}
 
+@app.post("/register", response_model=Token)
+async def register(user: UserCreate):
+    existing_user = await users_collection.find_one({"username": user.username})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Username already registered")
+    
+    hashed_password = get_password_hash(user.password)
+    user_dict = {"username": user.username, "hashed_password": hashed_password}
+    await users_collection.insert_one(user_dict)
+    
+    access_token = create_access_token(data={"sub": user.username})
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@app.post("/token", response_model=Token)
+async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
+    user = await users_collection.find_one({"username": form_data.username})
+    if not user or not verify_password(form_data.password, user["hashed_password"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    access_token = create_access_token(data={"sub": user["username"]})
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@app.get("/history", response_model=list[PredictionResponse])
+async def get_prediction_history(current_user: UserInDB = Depends(get_current_user)):
+    cursor = predictions_collection.find({"user_id": current_user.username}).sort("timestamp", -1)
+    predictions = await cursor.to_list(length=100)
+    
+    for pred in predictions:
+        pred["id"] = str(pred["_id"])
+    return predictions
+
 @app.post("/predict")
-async def predict(file: UploadFile = File(...)):
+async def predict(file: UploadFile = File(...), current_user: UserInDB = Depends(get_current_user)):
     if model is None:
         raise HTTPException(status_code=500, detail="Model not loaded")
     
@@ -135,11 +199,25 @@ async def predict(file: UploadFile = File(...)):
             else:
                  analysis = "No available Gemini model found for this API Key."
 
-        return {
+        
+        result_payload = {
             "emotion": predicted_class,
             "confidence": confidence,
             "analysis": analysis
         }
+        
+        # Save to MongoDB
+        prediction_doc = {
+            "user_id": current_user.username,
+            "input_type": "image",
+            "prediction": predicted_class,
+            "confidence": confidence,
+            "advice": analysis,
+            "timestamp": datetime.utcnow()
+        }
+        await predictions_collection.insert_one(prediction_doc)
+
+        return result_payload
         
     except Exception as e:
         print(f"Prediction error: {e}")
@@ -187,7 +265,7 @@ def extract_features(audio_path: str):
 
 
 @app.post("/predict-audio")
-async def predict_audio(file: UploadFile = File(...)):
+async def predict_audio(file: UploadFile = File(...), current_user: UserInDB = Depends(get_current_user)):
     if audio_model is None:
         raise HTTPException(status_code=500, detail="Audio model not loaded")
     
@@ -233,11 +311,24 @@ async def predict_audio(file: UploadFile = File(...)):
             else:
                  analysis = "No available Gemini model found for this API Key."
 
-        return {
+        result_payload = {
             "emotion": predicted_class,
             "confidence": confidence,
             "analysis": analysis
         }
+        
+        # Save to MongoDB
+        prediction_doc = {
+            "user_id": current_user.username,
+            "input_type": "audio",
+            "prediction": predicted_class,
+            "confidence": confidence,
+            "advice": analysis,
+            "timestamp": datetime.utcnow()
+        }
+        await predictions_collection.insert_one(prediction_doc)
+
+        return result_payload
         
     except HTTPException:
         raise

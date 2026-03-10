@@ -1,21 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
 import gsap from 'gsap';
+import { Lock } from 'lucide-react';
 import Landing from './components/Landing';
 import ImageUpload from './components/ImageUpload';
 import AudioUpload from './components/AudioUpload';
 import ResultDisplay from './components/ResultDisplay';
 import About from './components/About';
+import History from './components/History';
+import AuthModal from './components/AuthModal';
 import { predictEmotion, predictAudioEmotion } from './api';
+import { AuthProvider, useAuth } from './AuthContext';
 import './index.css';
 
-function App() {
+function MainContent() {
+    const { user, logout } = useAuth();
     const [file, setFile] = useState(null);
     const [result, setResult] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [inputType, setInputType] = useState('image');
+    const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
     
-    // Simple Navigation routing
+    // Navigation routing
     const [currentView, setCurrentView] = useState('landing');
 
     const containerRef = useRef(null);
@@ -69,6 +75,10 @@ function App() {
 
     const handlePredict = async () => {
         if (!file) return;
+        if (!user) {
+            setIsAuthModalOpen(true);
+            return;
+        }
 
         setLoading(true);
         setError(null);
@@ -84,7 +94,7 @@ function App() {
             }
             setResult(data);
         } catch (err) {
-            setError(`Failed to classify ${inputType}. Please ensure the backend is running.`);
+            setError(`Failed to classify ${inputType}. ` + (err.message || 'Ensure the backend is running.'));
             console.error(err);
         } finally {
             setLoading(false);
@@ -95,24 +105,21 @@ function App() {
         <div className="container" ref={containerRef}>
             
             <nav className="nav-bar">
-                <button 
-                    className={`nav-btn ${currentView === 'landing' ? 'active-nav' : ''}`}
-                    onClick={() => setCurrentView('landing')}
-                >
-                    Home
-                </button>
-                <button 
-                    className={`nav-btn ${currentView === 'home' ? 'active-nav' : ''}`}
-                    onClick={() => setCurrentView('home')}
-                >
-                    Classification Engine
-                </button>
-                <button 
-                    className={`nav-btn ${currentView === 'about' ? 'active-nav' : ''}`}
-                    onClick={() => setCurrentView('about')}
-                >
-                    Architecture & Models
-                </button>
+                <button className={`nav-btn ${currentView === 'landing' ? 'active-nav' : ''}`} onClick={() => setCurrentView('landing')}>Home</button>
+                <button className={`nav-btn ${currentView === 'home' ? 'active-nav' : ''}`} onClick={() => setCurrentView('home')}>Classification</button>
+                <button className={`nav-btn ${currentView === 'about' ? 'active-nav' : ''}`} onClick={() => setCurrentView('about')}>Architecture</button>
+                {user && <button className={`nav-btn ${currentView === 'history' ? 'active-nav' : ''}`} onClick={() => setCurrentView('history')}>History</button>}
+                
+                <div style={{ marginLeft: 'auto', display: 'flex', gap: '10px' }}>
+                    {user ? (
+                        <>
+                            <span style={{ padding: '0.5rem', color: 'var(--accent)' }}>👤 {user}</span>
+                            <button className="nav-btn" onClick={() => { logout(); setCurrentView('landing'); }}>Logout</button>
+                        </>
+                    ) : (
+                        <button className="nav-btn" onClick={() => setIsAuthModalOpen(true)}>Login / Register</button>
+                    )}
+                </div>
             </nav>
 
             {currentView !== 'landing' && (
@@ -124,6 +131,8 @@ function App() {
 
             {currentView === 'landing' ? (
                 <Landing onGetStarted={() => setCurrentView('home')} />
+            ) : currentView === 'history' && user ? (
+                <History />
             ) : currentView === 'home' ? (
                 <>
                     <div className="tab-container">
@@ -142,18 +151,31 @@ function App() {
                     </div>
 
                     <div className="card" ref={cardRef}>
-                        {inputType === 'image' ? (
-                            <ImageUpload onImageSelect={handleFileSelect} />
-                        ) : (
-                            <AudioUpload onAudioSelect={handleFileSelect} />
-                        )}
-
-                        {file && (
-                            <div style={{ marginTop: '1rem' }}>
-                                <button className="action-btn" onClick={handlePredict} disabled={loading}>
-                                    {loading ? 'Analyzing Neural Data...' : 'Identify Emotion'}
+                        {!user ? (
+                            <div className="empty-state" style={{ padding: '3rem 1rem' }}>
+                                <Lock size={48} color="var(--accent)" style={{ marginBottom: '1rem' }} />
+                                <h3 style={{ marginBottom: '0.5rem' }}>Authentication Required</h3>
+                                <p style={{ marginBottom: '1.5rem', color: 'var(--text-muted)' }}>You must be logged in to access the Neural Classification Engine.</p>
+                                <button className="action-btn" onClick={() => setIsAuthModalOpen(true)}>
+                                    Login or Create Account
                                 </button>
                             </div>
+                        ) : (
+                            <>
+                                {inputType === 'image' ? (
+                                    <ImageUpload onImageSelect={handleFileSelect} />
+                                ) : (
+                                    <AudioUpload onAudioSelect={handleFileSelect} />
+                                )}
+
+                                {file && (
+                                    <div style={{ marginTop: '1rem' }}>
+                                        <button className="action-btn" onClick={handlePredict} disabled={loading}>
+                                            {loading ? 'Analyzing Neural Data...' : 'Identify Emotion'}
+                                        </button>
+                                    </div>
+                                )}
+                            </>
                         )}
 
                         {loading && (
@@ -172,10 +194,20 @@ function App() {
                 <About />
             )}
 
+            <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+
             <footer className="credits">
                 Designed & Developed by Wickramarathna H P G K M (IT21234866)
             </footer>
         </div>
+    );
+}
+
+function App() {
+    return (
+        <AuthProvider>
+            <MainContent />
+        </AuthProvider>
     );
 }
 

@@ -1,6 +1,14 @@
 version: '3.8'
 
 services:
+  mongo:
+    image: mongo:4.4.6
+    container_name: dog_emotion_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+
   backend:
     build: ./backend
     container_name: dog_emotion_backend
@@ -11,6 +19,9 @@ services:
     environment:
       - PORT=8000
       - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - MONGODB_URL=mongodb://mongo:27017
+    depends_on:
+      - mongo
 
   frontend:
     build: ./frontend
@@ -19,3 +30,6 @@ services:
       - "5173:80" # Map host 5173 to container 80 (Nginx)
     depends_on:
       - backend
+
+volumes:
+  mongodb_data:
